@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utilidades de texto</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">Aa</span><div><h1>Utilidades de texto</h1><p>Transformá y procesá tu texto</p></div></div>
+  <div class="header-actions"><span class="local">● Procesamiento local</span><button id="theme" type="button" aria-label="Activar modo oscuro">☾ Modo oscuro</button></div>
+</header>
+<main>
+  <div class="tabs" role="tablist" aria-label="Tipo de entrada"><button id="textTab" type="button" role="tab" aria-selected="true" aria-controls="textPanel">Texto</button><button id="fileTab" type="button" role="tab" aria-selected="false" aria-controls="filePanel" tabindex="-1">Archivo</button></div>
+  <section class="toolbar" id="textToolbar" aria-label="Operaciones de texto">
+    <div class="actions"><button type="button" data-action="upper">Mayúsculas</button><button type="button" data-action="lower">Minúsculas</button><span class="sep"></span><button type="button" data-action="encode">Codificar Base64</button><button type="button" data-action="decode">Decodificar Base64</button><span class="sep"></span><button type="button" data-action="md5">MD5</button><button type="button" data-action="sha256">SHA-256</button></div>
+  </section>
+  <section class="file-toolbar" id="fileToolbar" aria-label="Hash de archivo" hidden>
+    <button id="chooseFile" type="button">Abrir archivo</button><input id="file" type="file" hidden><span class="sep"></span><button type="button" data-file-hash="md5">MD5</button><button type="button" data-file-hash="sha256">SHA-256</button><span class="sep"></span><button id="clearFile" type="button">Limpiar</button>
+  </section>
+  <div id="message" role="status" aria-live="polite"></div>
+  <section class="panels" aria-label="Texto">
+    <div class="panel" id="textPanel" role="tabpanel" aria-labelledby="textTab"><div class="panel-header"><label for="input">Entrada</label><button id="clear" type="button">Limpiar</button></div><textarea id="input" spellcheck="false" placeholder="Escribí o pegá tu texto aquí…"></textarea></div>
+    <div class="panel" id="filePanel" role="tabpanel" aria-labelledby="fileTab" hidden><div class="panel-header"><span>Archivo</span></div><div class="file-content"><div class="file-icon">Aa</div><p id="fileName">Seleccioná un archivo para calcular su hash.</p></div></div>
+    <div class="panel"><div class="panel-header"><label for="output">Resultado</label><div><button id="swap" type="button">Intercambiar</button><button id="copy" type="button">Copiar</button></div></div><textarea id="output" readonly spellcheck="false" placeholder="El resultado aparecerá aquí…"></textarea></div>
+  </section>
+  <footer><span id="status">Listo</span></footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
