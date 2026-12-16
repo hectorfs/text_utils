@@ -57,11 +57,25 @@ function sha256(bytes) {
   }
   return h.map(n=>(n>>>0).toString(16).padStart(8,'0')).join('');
 }
-const operations={upper:text=>text.toUpperCase(),lower:text=>text.toLowerCase(),encode:encodeBase64,decode:decodeBase64,md5:text=>md5(encoder.encode(text)),sha256:text=>sha256(encoder.encode(text))};
+function splitWords(text) {
+  return text
+    .trim()
+    .replace(/['’]/g, '')
+    .split(/[^a-zA-Z0-9]+/)
+    .flatMap(word => word.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[a-zA-Z])(?=[0-9])|(?<=[0-9])(?=[a-zA-Z])/))
+    .filter(Boolean);
+}
+function toCamelCase(text) {
+  return splitWords(text).map((word, i) => i === 0 ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join('');
+}
+function toSnakeCase(text) {
+  return splitWords(text).map(word => word.toLowerCase()).join('_');
+}
+const operations={upper:text=>text.toUpperCase(),lower:text=>text.toLowerCase(),camel:toCamelCase,snake:toSnakeCase,encode:encodeBase64,decode:decodeBase64,md5:text=>md5(encoder.encode(text)),sha256:text=>sha256(encoder.encode(text))};
 let pendingFileOperation = 0;
 function showTab(fileMode) {
   pendingFileOperation++;
-  $('textPanel').hidden=fileMode;$('textToolbar').hidden=fileMode;$('swap').hidden=fileMode;
+  $('textPanel').hidden=fileMode;$('textToolbar').hidden=fileMode;$('regexToolbar').hidden=fileMode;$('regexHighlight').hidden=true;$('regexHelp').hidden=true;$('regexExplain').hidden=true;$('regexHelpToggle').setAttribute('aria-expanded','false');$('swap').hidden=fileMode;
   $('filePanel').hidden=!fileMode;$('fileToolbar').hidden=!fileMode;
   for(const [id,selected] of [['textTab',!fileMode],['fileTab',fileMode]]){const tab=$(id);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;}
   notify('');$('status').textContent='Listo';
@@ -90,12 +104,190 @@ document.querySelectorAll('[data-file-hash]').forEach(button=>button.addEventLis
     notify('No se pudo leer o procesar el archivo.',true);$('status').textContent='Error';
   }
 }));
+function getRegexFlags() {
+  return ['G','I','M','S'].filter(flag => $(`regexFlag${flag}`).checked).map(flag => flag.toLowerCase()).join('');
+}
+function buildRegex() {
+  const pattern = $('regexPattern').value;
+  if (!pattern) throw new Error('Ingresá un patrón.');
+  return new RegExp(pattern, getRegexFlags());
+}
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+function buildHighlightHtml(text, matches) {
+  let html = '', lastIndex = 0;
+  for (const match of matches) {
+    html += escapeHtml(text.slice(lastIndex, match.index));
+    html += `<mark>${escapeHtml(match[0])}</mark>`;
+    lastIndex = match.index + match[0].length;
+  }
+  html += escapeHtml(text.slice(lastIndex));
+  return html;
+}
+function findClassEnd(pattern, start) {
+  let i = start + 1;
+  if (pattern[i] === '^') i++;
+  if (pattern[i] === ']') i++;
+  while (i < pattern.length) {
+    if (pattern[i] === '\\') { i += 2; continue; }
+    if (pattern[i] === ']') return i;
+    i++;
+  }
+  return pattern.length;
+}
+function findGroupEnd(pattern, start) {
+  let depth = 0, i = start;
+  while (i < pattern.length) {
+    const c = pattern[i];
+    if (c === '\\') { i += 2; continue; }
+    if (c === '[') { i = findClassEnd(pattern, i) + 1; continue; }
+    if (c === '(') { depth++; i++; continue; }
+    if (c === ')') { depth--; i++; if (depth === 0) return i - 1; continue; }
+    i++;
+  }
+  return pattern.length - 1;
+}
+function describeQuantifier(pattern, pos) {
+  const c = pattern[pos];
+  const descriptions = { '*': '0 o más veces', '+': '1 o más veces', '?': '0 o 1 vez' };
+  if (c in descriptions) {
+    const lazy = pattern[pos + 1] === '?';
+    return { desc: descriptions[c] + (lazy ? ' (de forma perezosa)' : ''), next: pos + (lazy ? 2 : 1) };
+  }
+  if (c === '{') {
+    const end = pattern.indexOf('}', pos);
+    if (end !== -1) {
+      const match = pattern.slice(pos + 1, end).match(/^(\d*)(,?)(\d*)$/);
+      if (match) {
+        const [, min, comma, max] = match;
+        let desc;
+        if (!comma) desc = `exactamente ${min} veces`;
+        else if (min && max) desc = `entre ${min} y ${max} veces`;
+        else if (min) desc = `${min} veces o más`;
+        else if (max) desc = `hasta ${max} veces`;
+        else desc = 'una cantidad variable de veces';
+        const lazy = pattern[end + 1] === '?';
+        return { desc: desc + (lazy ? ' (de forma perezosa)' : ''), next: end + (lazy ? 2 : 1) };
+      }
+    }
+  }
+  return null;
+}
+function explainRegex(pattern) {
+  const escapeMap = { d: 'dígito', D: 'carácter que no es dígito', w: 'letra, número o guion bajo', W: 'carácter que no es letra/número/guion bajo', s: 'espacio en blanco', S: 'carácter que no es espacio en blanco', b: 'límite de palabra', B: 'posición que no es límite de palabra', n: 'salto de línea', t: 'tabulación', r: 'retorno de carro', 0: 'carácter nulo', f: 'salto de página', v: 'tabulación vertical' };
+  const parts = [];
+  let i = 0;
+  while (i < pattern.length) {
+    const c = pattern[i];
+    let desc;
+    if (c === '\\') {
+      const next = pattern[i + 1];
+      desc = escapeMap[next] || `carácter literal "${next}"`;
+      i += 2;
+    } else if (c === '.') {
+      desc = 'cualquier carácter';
+      i++;
+    } else if (c === '^') {
+      parts.push('inicio de línea'); i++; continue;
+    } else if (c === '$') {
+      parts.push('fin de línea'); i++; continue;
+    } else if (c === '|') {
+      parts.push('— o bien —'); i++; continue;
+    } else if (c === '[') {
+      const end = findClassEnd(pattern, i);
+      const inner = pattern.slice(i + 1, end);
+      const negate = inner.startsWith('^');
+      desc = `${negate ? 'ninguno de' : 'alguno de'} los caracteres [${negate ? inner.slice(1) : inner}]`;
+      i = end + 1;
+    } else if (c === '(') {
+      const end = findGroupEnd(pattern, i);
+      let label = 'grupo de captura', innerStart = i + 1;
+      const rest = pattern.slice(i);
+      const named = rest.match(/^\(\?<([^=!][^>]*)>/);
+      if (rest.startsWith('(?:')) { label = 'grupo sin captura'; innerStart = i + 3; }
+      else if (rest.startsWith('(?=')) { label = 'lookahead positivo'; innerStart = i + 3; }
+      else if (rest.startsWith('(?!')) { label = 'lookahead negativo'; innerStart = i + 3; }
+      else if (rest.startsWith('(?<=')) { label = 'lookbehind positivo'; innerStart = i + 4; }
+      else if (rest.startsWith('(?<!')) { label = 'lookbehind negativo'; innerStart = i + 4; }
+      else if (named) { label = `grupo con nombre "${named[1]}"`; innerStart = i + named[0].length; }
+      const innerContent = pattern.slice(innerStart, end);
+      desc = innerContent ? `${label} (${explainRegex(innerContent)})` : label;
+      i = end + 1;
+    } else {
+      desc = `carácter literal "${c}"`;
+      i++;
+    }
+    const quantifier = describeQuantifier(pattern, i);
+    if (quantifier) { desc += `, ${quantifier.desc}`; i = quantifier.next; }
+    parts.push(desc);
+  }
+  return parts.length ? parts.join(', seguido de ') : '(patrón vacío)';
+}
+function updateRegexExplain() {
+  const pattern = $('regexPattern').value;
+  if (!pattern) { $('regexExplain').hidden = true; return; }
+  try {
+    buildRegex();
+    $('regexExplain').textContent = explainRegex(pattern);
+    $('regexExplain').hidden = false;
+  } catch {
+    $('regexExplain').hidden = true;
+  }
+}
+function validateRegexPattern() {
+  $('regexHighlight').hidden = true;
+  updateRegexExplain();
+  $('regexTest').disabled = !$('regexPattern').value.trim();
+  if (!$('regexPattern').value) { notify(''); return; }
+  try { buildRegex(); notify(''); }
+  catch (error) { notify(error.message, true); }
+}
+function runRegexTest() {
+  let regex;
+  try { regex = buildRegex(); }
+  catch (error) { notify(error.message, true); $('status').textContent='Error'; $('regexHighlight').hidden = true; return; }
+  const text = input.value, matches = [];
+  if (regex.global) {
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      matches.push(match);
+      if (match[0] === '') regex.lastIndex++;
+    }
+  } else {
+    const match = regex.exec(text);
+    if (match) matches.push(match);
+  }
+  if (matches.length === 0) { output.value = 'Sin coincidencias.'; notify(''); $('status').textContent='Sin coincidencias'; $('regexHighlight').hidden = true; return; }
+  const lines = [`${matches.length} coincidencia${matches.length===1?'':'s'} encontrada${matches.length===1?'':'s'}`];
+  matches.forEach((match, i) => {
+    let line = `${i + 1}) "${match[0]}" (posición ${match.index})`;
+    if (match.length > 1) {
+      const groups = match.slice(1).map((group, gi) => `grupo ${gi + 1}: ${group === undefined ? '(sin match)' : `"${group}"`}`).join(', ');
+      line += ` — ${groups}`;
+    }
+    lines.push(line);
+  });
+  output.value = lines.join('\n');
+  $('regexHighlight').innerHTML = buildHighlightHtml(text, matches);
+  $('regexHighlight').hidden = false;
+  notify('');
+  $('status').textContent = 'Resultado generado';
+}
+$('regexPattern').addEventListener('input', validateRegexPattern);
+for (const flag of ['G','I','M','S']) $(`regexFlag${flag}`).addEventListener('change', validateRegexPattern);
+$('regexTest').onclick = runRegexTest;
+$('regexHelpToggle').onclick = () => {
+  const expanded = !$('regexHelp').hidden;
+  $('regexHelp').hidden = expanded;
+  $('regexHelpToggle').setAttribute('aria-expanded', String(!expanded));
+};
 $('file').addEventListener('change',()=>{pendingFileOperation++;notify('');const file=$('file').files[0];$('fileName').textContent=file?file.name:'Seleccioná un archivo para calcular su hash.';$('status').textContent=file?'Archivo seleccionado':'Listo';});
 $('clearFile').onclick=()=>{pendingFileOperation++;$('file').value='';$('fileName').textContent='Seleccioná un archivo para calcular su hash.';output.value='';notify('');$('status').textContent='Listo';};
-$('clear').onclick=()=>{pendingFileOperation++;input.value='';output.value='';notify('');$('status').textContent='Listo';input.focus();};
+$('clear').onclick=()=>{pendingFileOperation++;input.value='';output.value='';notify('');$('regexHighlight').hidden=true;$('status').textContent='Listo';input.focus();};
 $('swap').onclick=()=>{pendingFileOperation++;[input.value,output.value]=[output.value,input.value];notify('');$('status').textContent='Contenido intercambiado';};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(output.value);notify('Resultado copiado.');}catch{notify('No se pudo copiar. Seleccioná el resultado y copialo manualmente.',true);output.focus();output.select();}};
-input.addEventListener('input',()=>{notify('');$('status').textContent='Texto editado';});
+input.addEventListener('input',()=>{notify('');$('regexHighlight').hidden=true;$('status').textContent='Texto editado';});
 function setTheme(dark){document.documentElement.classList.toggle('dark',dark);$('theme').textContent=dark?'☀ Modo claro':'☾ Modo oscuro';$('theme').setAttribute('aria-label',dark?'Activar modo claro':'Activar modo oscuro');}
 let savedTheme;try{savedTheme=localStorage.getItem('text-utils-theme');}catch{}
 setTheme(savedTheme==='dark');

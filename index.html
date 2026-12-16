@@ -14,8 +14,37 @@
 <main>
   <div class="tabs" role="tablist" aria-label="Tipo de entrada"><button id="textTab" type="button" role="tab" aria-selected="true" aria-controls="textPanel">Texto</button><button id="fileTab" type="button" role="tab" aria-selected="false" aria-controls="filePanel" tabindex="-1">Archivo</button></div>
   <section class="toolbar" id="textToolbar" aria-label="Operaciones de texto">
-    <div class="actions"><button type="button" data-action="upper">Mayúsculas</button><button type="button" data-action="lower">Minúsculas</button><span class="sep"></span><button type="button" data-action="encode">Codificar Base64</button><button type="button" data-action="decode">Decodificar Base64</button><span class="sep"></span><button type="button" data-action="md5">MD5</button><button type="button" data-action="sha256">SHA-256</button></div>
+    <div class="actions"><button type="button" data-action="upper">Mayúsculas</button><button type="button" data-action="lower">Minúsculas</button><button type="button" data-action="camel">camelCase</button><button type="button" data-action="snake">snake_case</button><span class="sep"></span><button type="button" data-action="encode">Codificar Base64</button><button type="button" data-action="decode">Decodificar Base64</button><span class="sep"></span><button type="button" data-action="md5">MD5</button><button type="button" data-action="sha256">SHA-256</button></div>
   </section>
+  <section class="regex-toolbar" id="regexToolbar" aria-label="Expresión regular">
+    <label for="regexPattern">Regex</label><input id="regexPattern" type="text" placeholder="Patrón, ej: \d{3}-\d{4}">
+    <label title="g (global): busca todas las coincidencias, no solo la primera. Ej: con &quot;gato gato&quot; encuentra 2 coincidencias en vez de 1."><input id="regexFlagG" type="checkbox"> g</label>
+    <label title="i (insensitive): ignora mayúsculas y minúsculas. Ej: el patrón &quot;abc&quot; también coincide con &quot;ABC&quot;."><input id="regexFlagI" type="checkbox"> i</label>
+    <label title="m (multiline): ^ y $ coinciden con el inicio/fin de cada línea. Ej: &quot;^abc&quot; coincide al inicio de cada línea de un texto con varias líneas."><input id="regexFlagM" type="checkbox"> m</label>
+    <label title="s (dotAll): el punto (.) también coincide con saltos de línea. Ej: &quot;a.b&quot; coincide con &quot;a\nb&quot;."><input id="regexFlagS" type="checkbox"> s</label>
+    <button id="regexHelpToggle" type="button" aria-expanded="false" aria-controls="regexHelp">? Ayuda</button>
+    <button id="regexTest" type="button" disabled>Probar</button>
+  </section>
+  <section class="regex-help" id="regexHelp" aria-label="Ayuda para crear regex" hidden>
+    <table class="regex-help-table">
+      <tr><th>Símbolo</th><th>Significado</th></tr>
+      <tr><td>\d</td><td>Dígito (0-9)</td></tr>
+      <tr><td>\D</td><td>Cualquier carácter que no sea dígito</td></tr>
+      <tr><td>\w</td><td>Letra, número o guion bajo</td></tr>
+      <tr><td>\W</td><td>Lo que no es letra, número ni guion bajo</td></tr>
+      <tr><td>\s</td><td>Espacio, tab o salto de línea</td></tr>
+      <tr><td>.</td><td>Cualquier carácter (menos salto de línea)</td></tr>
+      <tr><td>^ / $</td><td>Inicio / fin de línea</td></tr>
+      <tr><td>* / + / ?</td><td>0 o más / 1 o más / 0 o 1 vez</td></tr>
+      <tr><td>{n,m}</td><td>Entre n y m veces (ej: {2,4})</td></tr>
+      <tr><td>()</td><td>Grupo de captura</td></tr>
+      <tr><td>[abc]</td><td>Cualquiera de esos caracteres</td></tr>
+      <tr><td>|</td><td>Alternativa, "o" (ej: gato|perro)</td></tr>
+      <tr><td>\b</td><td>Límite de palabra</td></tr>
+    </table>
+  </section>
+  <div class="regex-explain" id="regexExplain" hidden></div>
+  <div class="regex-highlight" id="regexHighlight" hidden></div>
   <section class="file-toolbar" id="fileToolbar" aria-label="Hash de archivo" hidden>
     <button id="chooseFile" type="button">Abrir archivo</button><input id="file" type="file" hidden><span class="sep"></span><button type="button" data-file-hash="md5">MD5</button><button type="button" data-file-hash="sha256">SHA-256</button><span class="sep"></span><button id="clearFile" type="button">Limpiar</button>
   </section>
